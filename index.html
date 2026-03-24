@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LLPSI Latin Quiz</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0e0e10;
+    --surface: #18181c;
+    --surface2: #222228;
+    --border: #2e2e36;
+    --accent: #c8a96e;
+    --accent2: #7c6fcd;
+    --text: #f0ede6;
+    --muted: #8a8794;
+    --correct: #4a9268;
+    --correct-bg: #122a1e;
+    --wrong: #b04a4a;
+    --wrong-bg: #2a1212;
+    --radius: 10px;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; font-family: 'DM Sans', sans-serif; background: var(--bg); color: var(--text); overflow: hidden; }
+
+  /* Subtle grid background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: linear-gradient(var(--border) 1px, transparent 1px), linear-gradient(90deg, var(--border) 1px, transparent 1px);
+    background-size: 48px 48px;
+    opacity: 0.25;
+    pointer-events: none;
+  }
+
+  #app {
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 1.5rem;
+    position: relative;
+  }
+
+  /* Top bar */
+  .topbar {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 24px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
+    z-index: 10;
+  }
+  .topbar-title {
+    font-family: 'Playfair Display', serif;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--accent);
+    letter-spacing: 0.02em;
+  }
+  .topbar-right { display: flex; gap: 12px; align-items: center; }
+  .pill {
+    display: flex; align-items: center; gap: 6px;
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 99px; padding: 5px 12px;
+    font-size: 13px; font-weight: 500; color: var(--text);
+  }
+  .pill svg { flex-shrink: 0; }
+  .pill.streak { color: var(--accent); border-color: rgba(200,169,110,0.3); background: rgba(200,169,110,0.08); }
+  .pill.score { color: var(--accent2); border-color: rgba(124,111,205,0.3); background: rgba(124,111,205,0.08); }
+
+  /* Progress bar */
+  .progress-wrap {
+    position: fixed; top: 52px; left: 0; right: 0;
+    height: 3px; background: var(--border); z-index: 9;
+  }
+  .progress-fill {
+    height: 100%; background: var(--accent);
+    transition: width 0.5s cubic-bezier(0.4,0,0.2,1);
+    width: 0%;
+  }
+
+  /* Main card */
+  .card {
+    width: 100%; max-width: 640px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 32px;
+    margin-top: 64px;
+    animation: slideIn 0.3s ease;
+  }
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateY(12px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .cat-tag {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 11px; font-weight: 500; letter-spacing: 0.08em;
+    text-transform: uppercase; padding: 4px 10px;
+    border-radius: 99px; margin-bottom: 20px;
+  }
+  .cat-vocab    { background: rgba(200,169,110,0.12); color: var(--accent); border: 1px solid rgba(200,169,110,0.25); }
+  .cat-grammar  { background: rgba(124,111,205,0.12); color: #a89fe8; border: 1px solid rgba(124,111,205,0.25); }
+  .cat-verb     { background: rgba(74,146,104,0.12); color: #6dbf95; border: 1px solid rgba(74,146,104,0.25); }
+  .cat-trans    { background: rgba(176,74,74,0.12); color: #e08080; border: 1px solid rgba(176,74,74,0.25); }
+
+  .question {
+    font-family: 'Playfair Display', serif;
+    font-size: 22px; font-weight: 400; line-height: 1.5;
+    color: var(--text); margin-bottom: 28px;
+  }
+  .question .latin { font-style: italic; color: var(--accent); }
+
+  /* Multiple choice */
+  .options { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .options.single-col { grid-template-columns: 1fr; }
+  .opt {
+    padding: 13px 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface2);
+    color: var(--text);
+    font-size: 14px;
+    font-family: 'DM Sans', sans-serif;
+    cursor: pointer;
+    text-align: left;
+    transition: border-color 0.15s, background 0.15s, transform 0.1s;
+    position: relative;
+  }
+  .opt:hover:not(:disabled) { border-color: var(--accent); background: rgba(200,169,110,0.06); transform: translateY(-1px); }
+  .opt:disabled { cursor: default; }
+  .opt.correct { background: var(--correct-bg); border-color: var(--correct); color: #7dd4a8; }
+  .opt.wrong   { background: var(--wrong-bg);   border-color: var(--wrong);   color: #e08080; }
+  .opt.reveal  { background: var(--correct-bg); border-color: var(--correct); color: #7dd4a8; }
+
+  /* Input */
+  .input-wrap { display: flex; gap: 8px; }
+  .input-wrap input {
+    flex: 1; padding: 13px 16px;
+    border: 1px solid var(--border); border-radius: var(--radius);
+    background: var(--surface2); color: var(--text);
+    font-size: 15px; font-family: 'DM Sans', sans-serif;
+    outline: none; transition: border-color 0.15s;
+  }
+  .input-wrap input:focus { border-color: var(--accent); }
+  .input-wrap input.correct { border-color: var(--correct); background: var(--correct-bg); color: #7dd4a8; }
+  .input-wrap input.wrong   { border-color: var(--wrong);   background: var(--wrong-bg);   color: #e08080; }
+  .submit-btn {
+    padding: 13px 20px; border-radius: var(--radius);
+    border: 1px solid var(--border); background: var(--surface2);
+    color: var(--text); font-size: 14px; cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .submit-btn:hover { border-color: var(--accent); background: rgba(200,169,110,0.08); }
+
+  /* Feedback */
+  .feedback {
+    margin-top: 18px; padding: 14px 16px;
+    border-radius: var(--radius); font-size: 14px; line-height: 1.6;
+    animation: fadeIn 0.2s ease;
+  }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  .feedback.correct { background: var(--correct-bg); border: 1px solid var(--correct); color: #7dd4a8; }
+  .feedback.wrong   { background: var(--wrong-bg);   border: 1px solid var(--wrong);   color: #e08080; }
+  .feedback .latin  { font-style: italic; font-weight: 500; }
+
+  /* Next button */
+  .next-btn {
+    margin-top: 20px; width: 100%;
+    padding: 14px; border-radius: var(--radius);
+    border: 1px solid rgba(200,169,110,0.4);
+    background: rgba(200,169,110,0.1);
+    color: var(--accent); font-size: 15px; font-weight: 500;
+    cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;
+    transition: background 0.15s, transform 0.1s;
+    font-family: 'DM Sans', sans-serif;
+  }
+  .next-btn:hover { background: rgba(200,169,110,0.18); transform: translateY(-1px); }
+
+  /* Stats bar */
+  .stats-bar {
+    display: flex; gap: 10px;
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 99px; padding: 8px 20px;
+  }
+  .stat { display: flex; align-items: center; gap: 5px; font-size: 13px; color: var(--muted); }
+  .stat-val { font-weight: 500; color: var(--text); }
+  .stat-divider { width: 1px; background: var(--border); height: 16px; margin: 0 4px; }
+  .stat.good .stat-val { color: #7dd4a8; }
+  .stat.bad  .stat-val { color: #e08080; }
+
+  /* Category filter */
+  .filter-bar {
+    position: fixed; bottom: 68px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 6px;
+  }
+  .filter-btn {
+    padding: 5px 12px; border-radius: 99px; font-size: 12px;
+    border: 1px solid var(--border); background: var(--surface2);
+    color: var(--muted); cursor: pointer; transition: all 0.15s;
+    font-family: 'DM Sans', sans-serif;
+  }
+  .filter-btn.active { color: var(--accent); border-color: rgba(200,169,110,0.4); background: rgba(200,169,110,0.1); }
+
+  /* Fullscreen button */
+  .fs-btn {
+    position: fixed; top: 14px; right: 60px;
+    background: none; border: none; cursor: pointer; color: var(--muted); padding: 4px;
+    display: flex; align-items: center; opacity: 0.7;
+    transition: opacity 0.15s;
+  }
+  .fs-btn:hover { opacity: 1; }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <div class="topbar">
+    <div class="topbar-title">LLPSI · Latin Quiz</div>
+    <div class="topbar-right">
+      <button class="fs-btn" onclick="toggleFS()" title="Fullscreen">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
+          <path d="M2 5V2h3M11 2h3v3M14 11v3h-3M5 14H2v-3"/>
+        </svg>
+      </button>
+      <div class="pill streak" id="streak-pill">
+        <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M6.5 1C6.5 1 4 4 4 6.5a2.5 2.5 0 005 0C9 4 6.5 1 6.5 1z" fill="#c8a96e"/><path d="M6.5 8.5a1 1 0 100-2 1 1 0 000 2z" fill="#0e0e10"/></svg>
+        <span id="streak-val">0</span>
+      </div>
+      <div class="pill score" id="score-pill">
+        <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><circle cx="6.5" cy="6.5" r="5" stroke="#a89fe8" stroke-width="1.3"/><path d="M4 6.5l1.8 1.8L9 4.5" stroke="#a89fe8" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span id="score-val">0</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="progress-wrap"><div class="progress-fill" id="prog"></div></div>
+
+  <div class="card" id="card"></div>
+
+  <div class="filter-bar" id="filter-bar">
+    <button class="filter-btn active" data-cat="all" onclick="setFilter('all',this)">All</button>
+    <button class="filter-btn" data-cat="vocab" onclick="setFilter('vocab',this)">Vocab</button>
+    <button class="filter-btn" data-cat="grammar" onclick="setFilter('grammar',this)">Grammar</button>
+    <button class="filter-btn" data-cat="verb" onclick="setFilter('verb',this)">Verbs</button>
+    <button class="filter-btn" data-cat="trans" onclick="setFilter('trans',this)">Translation</button>
+  </div>
+
+  <div class="stats-bar">
+    <div class="stat good"><span class="stat-val" id="st-c">0</span> correct</div>
+    <div class="stat-divider"></div>
+    <div class="stat bad"><span class="stat-val" id="st-w">0</span> wrong</div>
+    <div class="stat-divider"></div>
+    <div class="stat"><span class="stat-val" id="st-p">—</span> accuracy</div>
+    <div class="stat-divider"></div>
+    <div class="stat"><span class="stat-val" id="st-q">0</span> answered</div>
+  </div>
+
+</div>
+
+<script>
+// ─── DATA ────────────────────────────────────────────────────────────────────
+
+const VOCAB = [
+  {l:"servus",    e:["slave","servant"],                        n:"2nd decl. masc"},
+  {l:"ancilla",   e:["slave girl","maidservant","female slave"],n:"1st decl."},
+  {l:"dominus",   e:["master","lord","owner"],                  n:"2nd decl. masc"},
+  {l:"domina",    e:["mistress","lady"],                        n:"1st decl."},
+  {l:"puer",      e:["boy","child"],                            n:"2nd decl."},
+  {l:"puella",    e:["girl"],                                   n:"1st decl."},
+  {l:"vir",       e:["man","husband"],                          n:"2nd decl."},
+  {l:"femina",    e:["woman","wife","lady","female"],           n:"1st decl."},
+  {l:"filius",    e:["son"],                                    n:"2nd decl."},
+  {l:"filia",     e:["daughter"],                               n:"1st decl."},
+  {l:"pecunia",   e:["money","cash","coins"],                   n:"1st decl."},
+  {l:"sacculus",  e:["purse","small bag","wallet"],             n:"2nd decl."},
+  {l:"nummus",    e:["coin","money"],                           n:"2nd decl."},
+  {l:"mensa",     e:["table"],                                  n:"1st decl."},
+  {l:"baculum",   e:["stick","staff","cane","rod"],             n:"2nd decl. neut"},
+  {l:"oppidum",   e:["town"],                                   n:"2nd decl. neut"},
+  {l:"insula",    e:["island","apartment block"],               n:"1st decl."},
+  {l:"via",       e:["road","street","way"],                    n:"1st decl."},
+  {l:"cubiculum", e:["bedroom","room","chamber"],               n:"2nd decl. neut"},
+  {l:"littera",   e:["letter","writing"],                       n:"1st decl."},
+  {l:"hortus",    e:["garden"],                                 n:"2nd decl."},
+  {l:"ostium",    e:["door","entrance","doorway"],              n:"2nd decl. neut"},
+  {l:"nox",       e:["night"],                                  n:"3rd decl."},
+  {l:"caelum",    e:["sky","heaven"],                           n:"2nd decl. neut"},
+  {l:"somnium",   e:["dream","sleep"],                          n:"2nd decl. neut"},
+];
+
+const ADJS = [
+  {l:"bonus/bona",    e:["good"],                                     opp:"malus/mala"},
+  {l:"malus/mala",    e:["bad","evil","wicked"],                      opp:"bonus/bona"},
+  {l:"magnus/magna",  e:["big","large","great"],                      opp:"parvus/parva"},
+  {l:"parvus/parva",  e:["small","little","tiny"],                    opp:"magnus/magna"},
+  {l:"iratus/irata",  e:["angry","furious","annoyed","irritated","pissed","mad","raging","enraged"], opp:""},
+  {l:"laetus/laeta",  e:["happy","glad","joyful","pleased","cheerful","delighted"], opp:"tristis"},
+  {l:"tristis",       e:["sad","unhappy","gloomy","sorrowful"],       opp:"laetus"},
+  {l:"probus/proba",  e:["good","upright","honest","virtuous","well-behaved","decent"], opp:"improbus"},
+  {l:"improbus/improba",e:["bad","wicked","naughty","dishonest","misbehaving","rascally"], opp:"probus"},
+  {l:"vacuus/vacua",  e:["empty","vacant","free"],                    opp:"plenus"},
+  {l:"plenus/plena",  e:["full"],                                     opp:"vacuus"},
+  {l:"multus/multa",  e:["many","much","a lot","numerous"],           opp:""},
+  {l:"nullus/nulla",  e:["no","none","not any"],                      opp:""},
+  {l:"solus/sola",    e:["alone","only","sole","lonely"],             opp:""},
+  {l:"longus/longa",  e:["long"],                                     opp:"brevis"},
+  {l:"pulcher/pulchra",e:["beautiful","pretty","handsome","lovely"],  opp:""},
+];
+
+const VERBS = [
+  {l:"videt",      e:["sees","is seeing","looks at"],              imp:"vide",      conj:2},
+  {l:"audit",      e:["hears","listens to","is hearing"],          imp:"audi",      conj:4},
+  {l:"vocat",      e:["calls","is calling","summons"],             imp:"voca",      conj:1},
+  {l:"pulsat",     e:["hits","strikes","beats","punches","pushes"],imp:"pulsa",     conj:1},
+  {l:"ridet",      e:["laughs","smiles","is laughing","chuckles"], imp:"ride",      conj:2},
+  {l:"plorat",     e:["cries","weeps","is crying","is weeping","wails"], imp:"plora", conj:1},
+  {l:"dormit",     e:["sleeps","is sleeping","slumbers"],          imp:"dormi",     conj:4},
+  {l:"respondet",  e:["replies","responds","answers","is answering"],imp:"responde",conj:2},
+  {l:"interrogat", e:["asks","questions","interrogates","queries"], imp:"interroga", conj:1},
+  {l:"numerat",    e:["counts","is counting","numbers"],           imp:"numera",    conj:1},
+  {l:"ponit",      e:["puts","places","sets down","puts down"],    imp:"pone",      conj:3},
+  {l:"sumit",      e:["takes","picks up","takes up","grabs"],      imp:"sume",      conj:3},
+  {l:"discēdit",   e:["leaves","departs","goes away","exits"],     imp:"discede",   conj:3},
+  {l:"venit",      e:["comes","arrives","is coming"],              imp:"veni",      conj:4},
+  {l:"tacet",      e:["is silent","keeps quiet","says nothing","shuts up"], imp:"tace", conj:2},
+  {l:"habet",      e:["has","holds","possesses"],                  imp:"habe",      conj:2},
+  {l:"clamat",     e:["shouts","cries out","calls out","yells","exclaims"],imp:"clama",conj:1},
+  {l:"accusat",    e:["accuses","blames","charges"],               imp:"accusa",    conj:1},
+  {l:"verberat",   e:["beats","whips","strikes","thrashes","flogs"],imp:"verbera",  conj:1},
+  {l:"intrat",     e:["enters","goes in","comes in"],              imp:"intra",     conj:1},
+  {l:"amat",       e:["loves","likes","is fond of"],               imp:"ama",       conj:1},
+  {l:"timet",      e:["fears","is afraid of","dreads"],            imp:"time",      conj:2},
+  {l:"manet",      e:["stays","remains","waits","stays behind"],   imp:"mane",      conj:2},
+  {l:"currit",     e:["runs","is running"],                        imp:"curre",     conj:3},
+  {l:"scribit",    e:["writes","is writing"],                      imp:"scribe",    conj:3},
+];
+
+const DECL = {
+  "1st (feminine)":   {nom_s:"a",  acc_s:"am", voc_s:"a",  nom_p:"ae", acc_p:"as"},
+  "2nd masc (-us)":   {nom_s:"us", acc_s:"um", voc_s:"e",  nom_p:"i",  acc_p:"os"},
+  "2nd neuter (-um)": {nom_s:"um", acc_s:"um", voc_s:"um", nom_p:"a",  acc_p:"a"},
+};
+
+const CASE_PAIRS = [
+  {nom:"servus",  acc:"servum",  d:"2nd masc (-us)", m:"slave"},
+  {nom:"ancilla", acc:"ancillam",d:"1st (feminine)",  m:"slave girl"},
+  {nom:"puella",  acc:"puellam", d:"1st (feminine)",  m:"girl"},
+  {nom:"dominus", acc:"dominum", d:"2nd masc (-us)",  m:"master"},
+  {nom:"sacculus",acc:"sacculum",d:"2nd masc (-us)",  m:"purse"},
+  {nom:"mensa",   acc:"mensam",  d:"1st (feminine)",  m:"table"},
+  {nom:"filius",  acc:"filium",  d:"2nd masc (-us)",  m:"son"},
+  {nom:"domina",  acc:"dominam", d:"1st (feminine)",  m:"mistress"},
+  {nom:"oppidum", acc:"oppidum", d:"2nd neuter (-um)", m:"town"},
+  {nom:"baculum", acc:"baculum", d:"2nd neuter (-um)", m:"stick"},
+];
+
+const SENTS = [
+  {l:"Servus dominam videt.",         e:"The slave sees the mistress."},
+  {l:"Puella sacculum pōnit.",        e:"The girl puts down the purse."},
+  {l:"Mārcus Quīntum pulsat.",        e:"Marcus hits Quintus."},
+  {l:"Dāvus pecūniam habet.",         e:"Davus has the money."},
+  {l:"Dominus servum vocat.",         e:"The master calls the slave."},
+  {l:"Puer baculum in mēnsā videt.",  e:"The boy sees the stick on the table."},
+  {l:"Ancilla laeta est.",            e:"The slave girl is happy."},
+  {l:"Iūlius īrātus est.",            e:"Julius is angry."},
+  {l:"Sacculus vacuus est.",          e:"The purse is empty."},
+  {l:"Puer improbus puellam pulsat.", e:"The naughty boy hits the girl."},
+  {l:"Dāvus sacculum suum sūmit.",    e:"Davus takes his own purse."},
+  {l:"Iūlia Aemiliam vocat.",         e:"Julia calls Aemilia."},
+  {l:"Mārcus tacet neque respondet.", e:"Marcus is silent and does not reply."},
+  {l:"Quīntus plōrat.",               e:"Quintus is crying."},
+  {l:"Dāvus pecūniam dominī nōn habet.", e:"Davus does not have the master's money."},
+];
+
+const FUNC_QS = [
+  {sent:"Servus dominam videt.", word:"dominam", ans:"Accusative — object of videt", exp:"dominam ends in -am → 1st decl. accusative → direct object"},
+  {sent:"Servus dominam videt.", word:"servus",  ans:"Nominative — subject",         exp:"servus ends in -us → 2nd decl. nominative → subject doing the action"},
+  {sent:"Mārcus puellam pulsat.",word:"puellam", ans:"Accusative — object of pulsat",exp:"puellam ends in -am → 1st decl. accusative → being hit"},
+  {sent:"Mārcus puellam pulsat.",word:"Mārcus",  ans:"Nominative — subject",         exp:"Mārcus ends in -us → 2nd decl. nominative → doing the hitting"},
+  {sent:"Dāvus sacculum sūmit.", word:"sacculum",ans:"Accusative — object of sūmit", exp:"sacculum ends in -um → 2nd decl. neut. accusative → being taken"},
+  {sent:"Dominus servum vocat.", word:"servum",  ans:"Accusative — object of vocat", exp:"servum ends in -um → 2nd decl. accusative → being called"},
+];
+
+// ─── STATE ───────────────────────────────────────────────────────────────────
+
+let score=0, correct=0, wrong=0, streak=0, qCount=0;
+let answered=false, filter='all';
+
+// ─── UTILS ───────────────────────────────────────────────────────────────────
+
+const rand = a => a[Math.floor(Math.random()*a.length)];
+const shuffle = a => [...a].sort(()=>Math.random()-0.5);
+
+function normalize(s) {
+  return s.toLowerCase()
+    .replace(/[āā]/g,'a').replace(/[ēē]/g,'e')
+    .replace(/[īī]/g,'i').replace(/[ōō]/g,'o')
+    .replace(/[ūū]/g,'u')
+    .replace(/[^a-z0-9\s]/g,'').trim();
+}
+
+function checkAnswer(input, allCorrect) {
+  const n = normalize(input);
+  return allCorrect.some(c => {
+    const cn = normalize(c);
+    if(n===cn) return true;
+    // allow partial for long answers
+    if(cn.split(' ').length>2 && (n.includes(cn)||cn.includes(n))) return true;
+    return false;
+  });
+}
+
+// ─── QUESTION GENERATORS ────────────────────────────────────────────────────
+
+const generators = {
+  vocab: [genVocabLatEng, genVocabEngLat, genAdjMeaning, genOppAdjective],
+  grammar: [genCaseEndingNom, genCaseEndingAcc, genCaseEndingPl, genNomOrAcc, genVocative, genWordFunction],
+  verb: [genVerbMeaning, genVerbImperative, genVerbConjug],
+  trans: [genTranslation, genTransReverse],
+};
+
+function pickGenerator() {
+  const cats = filter==='all' ? ['vocab','vocab','grammar','grammar','verb','verb','trans'] : [filter];
+  const cat = rand(cats);
+  const list = generators[cat] || generators.vocab;
+  return {fn: rand(list), cat};
+}
+
+function genVocabLatEng() {
+  const w = rand(VOCAB);
+  const distractors = shuffle(VOCAB.filter(x=>x!==w)).slice(0,3).map(x=>x.e[0]);
+  return {
+    cat:'vocab', q:`What does <span class="latin">${w.l}</span> mean?`,
+    opts: shuffle([w.e[0], ...distractors]),
+    correct: w.e[0], allCorrect: w.e,
+    exp:`<span class="latin">${w.l}</span> = ${w.e.join(' / ')} <em>(${w.n})</em>`
+  };
+}
+
+function genVocabEngLat() {
+  const w = rand(VOCAB);
+  const distractors = shuffle(VOCAB.filter(x=>x!==w)).slice(0,3).map(x=>x.l);
+  return {
+    cat:'vocab', q:`Which Latin word means "<b>${w.e[0]}</b>"?`,
+    opts: shuffle([w.l, ...distractors]),
+    correct: w.l, allCorrect: [w.l],
+    exp:`"${w.e[0]}" = <span class="latin">${w.l}</span> (${w.n})`
+  };
+}
+
+function genAdjMeaning() {
+  const w = rand(ADJS);
+  const distractors = shuffle(ADJS.filter(x=>x!==w)).slice(0,3).map(x=>x.e[0]);
+  return {
+    cat:'vocab', q:`What does the adjective <span class="latin">${w.l}</span> mean?`,
+    opts: shuffle([w.e[0], ...distractors]),
+    correct: w.e[0], allCorrect: w.e,
+    exp:`<span class="latin">${w.l}</span> = ${w.e.join(' / ')}${w.opp?` (opposite: <span class="latin">${w.opp}</span>)`:''}`
+  };
+}
+
+function genOppAdjective() {
+  const w = rand(ADJS.filter(x=>x.opp));
+  const oppWord = ADJS.find(x=>x.l===w.opp)||{l:w.opp,e:[]};
+  const distractors = shuffle(ADJS.filter(x=>x!==w&&x.l!==w.opp)).slice(0,3).map(x=>x.l);
+  return {
+    cat:'vocab', q:`What is the OPPOSITE of <span class="latin">${w.l}</span>?`,
+    opts: shuffle([w.opp, ...distractors]),
+    correct: w.opp, allCorrect: [w.opp],
+    exp:`Opposite of <span class="latin">${w.l}</span> (${w.e[0]}) = <span class="latin">${w.opp}</span>`
+  };
+}
+
+function genCaseEndingNom() {
+  const keys = Object.keys(DECL);
+  const d = rand(keys);
+  const correct = `-${DECL[d].nom_s}`;
+  const wrong_opts = shuffle(keys.filter(k=>k!==d)).slice(0,3).map(k=>`-${DECL[k].nom_s} (${k})`);
+  return {
+    cat:'grammar', q:`What is the <b>nominative singular</b> ending for <b>${d}</b> nouns?`,
+    opts: shuffle([`${correct} (${d})`, ...wrong_opts]),
+    correct: `${correct} (${d})`, allCorrect: [`${correct} (${d})`],
+    exp:`${d} nominative sg. = <span class="latin">${correct}</span> — this is the subject ending`
+  };
+}
+
+function genCaseEndingAcc() {
+  const keys = Object.keys(DECL);
+  const d = rand(keys);
+  const correct = `-${DECL[d].acc_s}`;
+  const wrong_opts = shuffle(keys.filter(k=>k!==d&&DECL[k].acc_s!==DECL[d].acc_s)).slice(0,3).map(k=>`-${DECL[k].acc_s} (${k})`);
+  return {
+    cat:'grammar', q:`What is the <b>accusative singular</b> ending for <b>${d}</b> nouns?`,
+    opts: shuffle([`${correct} (${d})`, ...wrong_opts]),
+    correct: `${correct} (${d})`, allCorrect: [`${correct} (${d})`],
+    exp:`${d} accusative sg. = <span class="latin">${correct}</span> — this marks the <b>direct object</b>`
+  };
+}
+
+function genCaseEndingPl() {
+  const keys = Object.keys(DECL);
+  const d = rand(keys);
+  const correct = `-${DECL[d].nom_p}`;
+  const wrong_opts = shuffle(keys.filter(k=>k!==d)).slice(0,3).map(k=>`-${DECL[k].nom_p} (${k})`);
+  return {
+    cat:'grammar', q:`What is the <b>nominative plural</b> ending for <b>${d}</b> nouns?`,
+    opts: shuffle([`${correct} (${d})`, ...wrong_opts]),
+    correct: `${correct} (${d})`, allCorrect: [`${correct} (${d})`],
+    exp:`${d} nominative pl. = <span class="latin">${correct}</span>`
+  };
+}
+
+function genVocative() {
+  const pairs = [
+    {word:"serve",base:"servus",form:"vocative singular",d:"2nd masc (-us)"},
+    {word:"Mārce",base:"Mārcus",form:"vocative singular",d:"2nd masc — -us → -e"},
+    {word:"domine",base:"dominus",form:"vocative singular",d:"2nd masc (-us)"},
+    {word:"puella",base:"puella",form:"vocative singular",d:"1st — same as nom."},
+    {word:"ancilla",base:"ancilla",form:"vocative singular",d:"1st — same as nom."},
+  ];
+  const p = rand(pairs);
+  const opts = ["Nominative — subject","Accusative — object","Vocative — being addressed","Dative — indirect object"];
+  return {
+    cat:'grammar', q:`What case is <span class="latin">${p.word}</span>?`,
+    opts, correct:"Vocative — being addressed", allCorrect:["Vocative — being addressed"],
+    exp:`<span class="latin">${p.word}</span> is the vocative of <span class="latin">${p.base}</span> — used when directly addressing someone. (${p.d})`
+  };
+}
+
+function genNomOrAcc() {
+  const p = rand(CASE_PAIRS);
+  const isNom = Math.random()>0.5;
+  const shown = isNom ? p.nom : p.acc;
+  return {
+    cat:'grammar', q:`Is <span class="latin">${shown}</span> (meaning: ${p.m}) NOMINATIVE or ACCUSATIVE?`,
+    opts:["Nominative — subject","Accusative — object"],
+    correct: isNom?"Nominative — subject":"Accusative — object",
+    allCorrect:[isNom?"Nominative — subject":"Accusative — object"],
+    exp:`<span class="latin">${shown}</span> is ${isNom?'NOMINATIVE (subject — doing the action)':'ACCUSATIVE (object — receiving the action)'}. Declension: ${p.d}`
+  };
+}
+
+function genWordFunction() {
+  const q = rand(FUNC_QS);
+  const opts = ["Nominative — subject","Accusative — object","Vocative — being addressed","Ablative — by/with/from"];
+  return {
+    cat:'grammar', q:`In "<span class="latin">${q.sent}</span>" — what is the function of <span class="latin">${q.word}</span>?`,
+    opts, correct:q.ans.split(' — ')[0]+' — '+q.ans.split(' — ')[1], allCorrect:[q.ans],
+    exp:q.exp
+  };
+}
+
+function genVerbMeaning() {
+  const v = rand(VERBS);
+  const distractors = shuffle(VERBS.filter(x=>x!==v)).slice(0,3).map(x=>x.e[0]);
+  return {
+    cat:'verb', q:`What does <span class="latin">${v.l}</span> mean?`,
+    opts: shuffle([v.e[0], ...distractors]),
+    correct:v.e[0], allCorrect:v.e,
+    exp:`<span class="latin">${v.l}</span> = ${v.e.join(' / ')} — conjugation ${v.conj}`
+  };
+}
+
+function genVerbImperative() {
+  const v = rand(VERBS);
+  return {
+    cat:'verb', input:true,
+    q:`Give the IMPERATIVE (command form) of <span class="latin">${v.l}</span>`,
+    correct:v.imp, allCorrect:[v.imp, v.imp.toLowerCase()],
+    exp:`Imperative of <span class="latin">${v.l}</span> = <span class="latin">${v.imp}</span> (conj. ${v.conj})`
+  };
+}
+
+function genVerbConjug() {
+  const conjNames = {1:"1st (-āre)",2:"2nd (-ēre)",3:"3rd (-ere)",4:"4th (-īre)"};
+  const v = rand(VERBS);
+  const opts = ["1st (-āre)","2nd (-ēre)","3rd (-ere)","4th (-īre)"];
+  return {
+    cat:'verb', q:`Which conjugation is <span class="latin">${v.l}</span> (${v.e[0]})?`,
+    opts, correct:conjNames[v.conj], allCorrect:[conjNames[v.conj]],
+    exp:`<span class="latin">${v.l}</span> is conjugation ${v.conj} ${conjNames[v.conj]}`
+  };
+}
+
+function genTranslation() {
+  const s = rand(SENTS);
+  return {
+    cat:'trans', input:true, freeText:true,
+    q:`Translate into English:<br><span class="latin">${s.l}</span>`,
+    correct:s.e, allCorrect:[s.e],
+    exp:`<span class="latin">${s.l}</span><br>"${s.e}"`
+  };
+}
+
+function genTransReverse() {
+  const s = rand(SENTS);
+  return {
+    cat:'trans', input:true,
+    q:`Translate into Latin:<br>"${s.e}"`,
+    correct:s.l.replace(/[āēīōū]/g,c=>({ā:'a',ē:'e',ī:'i',ō:'o',ū:'u'}[c]||c)),
+    allCorrect:[s.l, s.l.replace(/[āēīōū]/g,c=>({ā:'a',ē:'e',ī:'i',ō:'o',ū:'u'}[c]||c))],
+    exp:`"${s.e}" = <span class="latin">${s.l}</span>`
+  };
+}
+
+// ─── RENDER ──────────────────────────────────────────────────────────────────
+
+const catNames = {vocab:'Vocabulary',grammar:'Grammar',verb:'Verbs',trans:'Translation'};
+const catClass = {vocab:'cat-vocab',grammar:'cat-grammar',verb:'cat-verb',trans:'cat-trans'};
+const catIcon = {
+  vocab:  `<svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor"><rect x="1" y="1" width="8" height="8" rx="1" fill="none" stroke="currentColor" stroke-width="1.2"/><line x1="3" y1="4" x2="7" y2="4" stroke="currentColor" stroke-width="1.2"/><line x1="3" y1="6" x2="6" y2="6" stroke="currentColor" stroke-width="1.2"/></svg>`,
+  grammar:`<svg width="10" height="10" viewBox="0 0 10 10" fill="none"><circle cx="5" cy="5" r="4" stroke="currentColor" stroke-width="1.2"/><path d="M3.5 5h3M5 3.5v3" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>`,
+  verb:   `<svg width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M2 8l3-6 3 6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/><line x1="3" y1="6" x2="7" y2="6" stroke="currentColor" stroke-width="1.2"/></svg>`,
+  trans:  `<svg width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M1.5 3h4M3.5 3v5M5.5 7h3M7 5l1.5 2-1.5 2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+};
+
+let currentQ = null;
+
+function nextQuestion() {
+  answered = false;
+  qCount++;
+  document.getElementById('prog').style.width = Math.min(100,(qCount%20)*5)+'%';
+
+  const {fn, cat} = pickGenerator();
+  currentQ = fn();
+  if(!currentQ.cat) currentQ.cat = cat;
+
+  const card = document.getElementById('card');
+  card.innerHTML = '';
+  card.style.animation = 'none';
+  void card.offsetWidth;
+  card.style.animation = 'slideIn 0.3s ease';
+
+  const tagEl = document.createElement('div');
+  tagEl.className = `cat-tag ${catClass[currentQ.cat]||'cat-vocab'}`;
+  tagEl.innerHTML = `${catIcon[currentQ.cat]||''} ${catNames[currentQ.cat]||''}`;
+  card.appendChild(tagEl);
+
+  const qEl = document.createElement('div');
+  qEl.className = 'question';
+  qEl.innerHTML = currentQ.q;
+  card.appendChild(qEl);
+
+  if(currentQ.input) {
+    renderInput(card);
+  } else {
+    renderMC(card);
+  }
+}
+
+function renderMC(card) {
+  const optWrap = document.createElement('div');
+  optWrap.className = 'options' + (currentQ.opts.length<=2?' single-col':'');
+  currentQ.opts.forEach(opt => {
+    const btn = document.createElement('button');
+    btn.className = 'opt';
+    btn.innerHTML = opt;
+    btn.onclick = () => handleMC(btn, opt);
+    optWrap.appendChild(btn);
+  });
+  card.appendChild(optWrap);
+}
+
+function handleMC(btn, chosen) {
+  if(answered) return;
+  answered = true;
+  const isCorrect = checkAnswer(chosen, currentQ.allCorrect);
+  const allBtns = btn.parentElement.querySelectorAll('.opt');
+  allBtns.forEach(b => {
+    b.disabled = true;
+    if(checkAnswer(b.innerHTML||b.textContent, currentQ.allCorrect)) b.classList.add('reveal');
+  });
+  btn.classList.remove('reveal');
+  btn.classList.add(isCorrect ? 'correct' : 'wrong');
+  recordResult(isCorrect);
+  showFeedback(btn.closest('.card')||document.getElementById('card'), isCorrect);
+}
+
+function renderInput(card) {
+  const wrap = document.createElement('div');
+  wrap.className = 'input-wrap';
+  const inp = document.createElement('input');
+  inp.type = 'text';
+  inp.placeholder = 'Type your answer…';
+  inp.autocomplete = 'off'; inp.autocorrect = 'off'; inp.spellcheck = false;
+  inp.onkeydown = e => { if(e.key==='Enter') handleInput(inp); };
+  const btn = document.createElement('button');
+  btn.className = 'submit-btn';
+  btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 7h10M7 2l5 5-5 5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  btn.onclick = () => handleInput(inp);
+  wrap.appendChild(inp);
+  wrap.appendChild(btn);
+  card.appendChild(wrap);
+  setTimeout(()=>inp.focus(), 100);
+}
+
+function handleInput(inp) {
+  if(answered) return;
+  const val = inp.value.trim();
+  if(!val) return;
+  answered = true;
+  const isCorrect = currentQ.freeText ? checkFreeText(val, currentQ.allCorrect) : checkAnswer(val, currentQ.allCorrect);
+  inp.disabled = true;
+  inp.previousElementSibling && (inp.nextElementSibling.disabled=true);
+  inp.className = isCorrect ? 'correct' : 'wrong';
+  const parent = inp.closest('div');
+  if(parent && parent.nextElementSibling) parent.nextElementSibling.disabled = true;
+  recordResult(isCorrect);
+  showFeedback(inp.closest('.card')||document.getElementById('card'), isCorrect);
+}
+
+function checkFreeText(input, allCorrect) {
+  const ni = normalize(input);
+  return allCorrect.some(c => {
+    const nc = normalize(c);
+    if(ni===nc) return true;
+    const inputWords = ni.split(/\s+/).filter(Boolean);
+    const correctWords = nc.split(/\s+/).filter(Boolean);
+    const matchCount = inputWords.filter(w=>correctWords.includes(w)).length;
+    return matchCount >= Math.ceil(correctWords.length * 0.6);
+  });
+}
+
+function showFeedback(card, isCorrect) {
+  const fb = document.createElement('div');
+  fb.className = `feedback ${isCorrect?'correct':'wrong'}`;
+  const icon = isCorrect
+    ? `<svg width="14" height="14" viewBox="0 0 14 14" fill="none" style="vertical-align:-2px;margin-right:6px"><circle cx="7" cy="7" r="6" fill="#4a9268"/><path d="M4 7l2 2 4-4" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+    : `<svg width="14" height="14" viewBox="0 0 14 14" fill="none" style="vertical-align:-2px;margin-right:6px"><circle cx="7" cy="7" r="6" fill="#b04a4a"/><path d="M4.5 4.5l5 5M9.5 4.5l-5 5" stroke="white" stroke-width="1.5" stroke-linecap="round"/></svg>`;
+  fb.innerHTML = `${icon}${isCorrect?'Correct! ':'Wrong — '}${currentQ.exp}`;
+  card.appendChild(fb);
+
+  const nxt = document.createElement('button');
+  nxt.className = 'next-btn';
+  nxt.innerHTML = `Next question <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 7h8M7 3l4 4-4 4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  nxt.onclick = nextQuestion;
+  card.appendChild(nxt);
+}
+
+function recordResult(isCorrect) {
+  if(isCorrect){ correct++; streak++; score+=10+(streak>2?streak*2:0); }
+  else { wrong++; streak=0; }
+  document.getElementById('streak-val').textContent = streak;
+  document.getElementById('score-val').textContent = score;
+  document.getElementById('st-c').textContent = correct;
+  document.getElementById('st-w').textContent = wrong;
+  const tot = correct+wrong;
+  document.getElementById('st-p').textContent = tot>0 ? Math.round(correct/tot*100)+'%' : '—';
+  document.getElementById('st-q').textContent = tot;
+}
+
+// ─── FILTER ──────────────────────────────────────────────────────────────────
+
+function setFilter(cat, btn) {
+  filter = cat;
+  document.querySelectorAll('.filter-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+}
+
+// ─── FULLSCREEN ──────────────────────────────────────────────────────────────
+
+function toggleFS() {
+  if(!document.fullscreenElement) {
+    document.documentElement.requestFullscreen().catch(()=>{});
+  } else {
+    document.exitFullscreen().catch(()=>{});
+  }
+}
+
+document.addEventListener('keydown', e => {
+  if(e.key==='Enter' && answered) nextQuestion();
+  if(e.key==='F11') { e.preventDefault(); toggleFS(); }
+});
+
+// ─── INIT ────────────────────────────────────────────────────────────────────
+nextQuestion();
+</script>
+</body>
+</html>
